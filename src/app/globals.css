@@ -138,6 +138,21 @@
   --animate-fade-in: fade-in 0.2s ease-out;
   --animate-scale-in: scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-up: slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-topbar-drop: topbar-drop 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+
+  @keyframes topbar-drop {
+    0% {
+      opacity: 0;
+      transform: translateY(-16px) scale(0.97);
+    }
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
 
   @keyframes fade-in {
     from { opacity: 0; }

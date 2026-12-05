@@ -35,11 +35,31 @@ export function SiteHeader() {
 
   const showHeaderSearch = pathname !== "/" || scrolled;
 
+  // rAF-throttled + hysteresis. A bare `scrollY > 8` test flips the state back
+  // and forth on every pixel near the threshold, so the bar keeps restarting
+  // its transition mid-flight and reads as a stutter. Enter at 24px, leave at
+  // 4px, and commit at most once per frame.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
+    let frame = 0;
+    let isScrolled = false;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const next = isScrolled ? y > 4 : y > 24;
+      if (next === isScrolled) return;
+      isScrolled = next;
+      setScrolled(next);
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(update);
+    };
+    update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   const navLinks = [
@@ -90,10 +110,29 @@ export function SiteHeader() {
         })}
       </nav>
 
-      <div className="ml-2 min-w-0 flex-1">
-        {showHeaderSearch && (
-          <SearchBar size="md" className="w-full lg:ml-auto lg:w-56 xl:w-72" />
-        )}
+      {/* Kept mounted and cross-faded. Unmounting it mid-scroll swaps a whole
+          subtree in a single frame, which is the other half of the jump.
+          `inert` keeps the hidden bar out of the tab order and a11y tree. */}
+      <div
+        className="ml-2 flex min-w-0 flex-1 items-center"
+        inert={!showHeaderSearch}
+        aria-hidden={!showHeaderSearch}
+      >
+        <SearchBar
+          size="md"
+          className={cn(
+            // min-w-0 lets the field shrink with the pill. Without it the flex
+            // item is locked at min-content (288px) and paints 100px past its
+            // 184px slot, straight under the language/theme toggles.
+            "w-full min-w-0 transition-opacity ease-out lg:ml-auto lg:w-56 xl:w-72",
+            // Fade in only after the bar has finished narrowing (delay-300 of a
+            // 500ms morph), otherwise the placeholder overflows the still-wide
+            // flex row and collides with the nav mid-flight.
+            showHeaderSearch
+              ? "opacity-100 duration-200 delay-300"
+              : "pointer-events-none opacity-0 duration-150 delay-0",
+          )}
+        />
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -178,20 +217,41 @@ export function SiteHeader() {
 
       <header
         className={cn(
-          "fixed inset-x-0 z-30 transition-all duration-300 ease-out",
-          scrolled ? "top-3 px-4 sm:px-6" : "top-0",
+          "fixed inset-x-0 z-30 transition-[top,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          scrolled ? "top-3 px-4 sm:px-6" : "top-0 px-0",
         )}
       >
-        {scrolled ? (
-          <Glass className="mx-auto flex h-14 max-w-5xl items-center gap-3 rounded-full border border-border/40 px-4 shadow-lg">
-            {headerContent}
-          </Glass>
-        ) : (
-          <div className="mx-auto flex h-16 max-w-[76rem] items-center gap-3 border border-transparent bg-transparent px-5">
+        {/* One element that morphs, instead of two that swap. Height, width and
+            padding all interpolate, so nothing snaps when the bar condenses. */}
+        <div
+          className={cn(
+            "relative mx-auto flex items-center gap-3 transition-[height,max-width,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            scrolled ? "h-14 max-w-5xl px-4" : "h-16 max-w-[76rem] px-5",
+          )}
+        >
+          {/* The glass material is its own layer that fades and settles in, so
+              the pill appears to form rather than blink into existence. */}
+          <div
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-0 transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              scrolled ? "scale-100 opacity-100" : "scale-[0.98] opacity-0",
+            )}
+          >
+            <Glass
+              className={cn(
+                "h-full w-full border shadow-lg transition-[border-radius,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                scrolled
+                  ? "rounded-full border-border/40"
+                  : "rounded-2xl border-transparent",
+              )}
+            />
+          </div>
+
+          <div className="relative flex min-w-0 flex-1 items-center gap-3">
             {headerContent}
           </div>
-        )}
-
+        </div>
       </header>
 
       {mounted && mobileOpen && createPortal(
